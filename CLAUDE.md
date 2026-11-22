@@ -41,7 +41,7 @@ in `docs/design.md`.
 ## How to work here
 
 - Work on the branch Agency gave you (`agent/<id>`). Don't make others. Small commits.
-- Push or open a PR only when asked. The owner merges to `main` after review.
+- When your work's checks pass, push your branch and open a PR. Don't wait to be asked. The owner merges to `main` after review.
 - Write tests with every change. Once M0 is done, a task is done only when rspec
   and rubocop pass. Say which ones you ran.
 - Check `git status` before you commit. Never commit `.env`, `*.gem`, `vendor/`,
