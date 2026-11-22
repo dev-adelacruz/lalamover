@@ -95,6 +95,140 @@ module Lalamover
       Array(get("/v3/cities")).map { |city| Resources::City.new(city) }
     end
 
+    # Place an order from a quotation and recipient details. Places a *real*
+    # delivery and costs money in production.
+    #
+    # A non-empty idempotency key is **required**: its presence is validated
+    # before any request is sent, and this method never auto-retries the POST, so
+    # a retry can never dispatch two real deliveries.
+    #
+    # @note PROVISIONAL idempotency-key placement — the key is sent as an
+    #   +idempotencyKey+ field inside the request body. Lalamove's native
+    #   idempotency mechanism (the exact body-field name, or whether it expects an
+    #   HTTP header instead) is **not yet confirmed** against their v3 spec (see
+    #   docs/prd.md §12). This placement must be re-checked against Lalamove's real
+    #   documentation before it can be trusted to actually prevent a double-booking
+    #   on Lalamove's side. The "required + never auto-retried" contract holds
+    #   regardless of where the key lands on the wire.
+    #
+    # @param quotation_id [String] a quotation id from #create_quotation (required)
+    # @param sender [Hash] sender stop details, e.g. +stopId+, +name+, +phone+ (required)
+    # @param recipients [Array<Hash>] recipient details per drop-off (required, non-empty)
+    # @param idempotency_key [String] a caller-supplied, non-empty unique key (required)
+    # @param options [Hash] any other v3 order fields (camelCase), e.g. +isPODEnabled:+
+    # @return [Resources::Order]
+    #
+    # @example
+    #   order = client.create_order(
+    #     quotation_id: quotation.id,
+    #     sender:     { stopId: "s1", name: "Alice", phone: "+639000000000" },
+    #     recipients: [{ stopId: "s2", name: "Bob", phone: "+639111111111" }],
+    #     idempotency_key: SecureRandom.uuid
+    #   )
+    #   order.id      # => "..."
+    #   order.status  # => "ASSIGNING_DRIVER"
+    def create_order(quotation_id:, sender:, recipients:, idempotency_key:, **options)
+      require_present!(quotation_id: quotation_id, sender: sender, idempotency_key: idempotency_key)
+      require_non_empty!(recipients: recipients)
+      # PROVISIONAL: +idempotencyKey+ body field — unconfirmed placement, see the
+      # @note above and docs/prd.md §12. Never auto-retried (no retry middleware).
+      body = { quotationId: quotation_id, sender: sender, recipients: recipients,
+               idempotencyKey: idempotency_key }.merge(options)
+      Resources::Order.new(post("/v3/orders", body))
+    end
+
+    # Edit a placed order (e.g. change a drop-off). Lalamove allows ONE edit per
+    # order; a second edit is refused by Lalamove and surfaced as a ClientError.
+    #
+    # @param id [String] the order id (required)
+    # @param changes [Hash] the v3 fields to change (camelCase), e.g. +stops:+ (required, non-empty)
+    # @return [Resources::Order]
+    #
+    # @example
+    #   client.edit_order("o1", stops: [{ stopId: "s2", address: "New drop-off" }])
+    def edit_order(id, **changes)
+      require_present!(id: id)
+      require_non_empty!(changes: changes)
+      Resources::Order.new(patch("/v3/orders/#{id}", changes))
+    end
+
+    # Cancel a placed order if it is within Lalamove's cancellation policy. Past
+    # the window Lalamove refuses, surfaced as a ClientError. Acts on a *real*
+    # delivery in production.
+    #
+    # @param id [String] the order id (required)
+    # @return [Object, nil] Lalamove's response, or nil on an empty success body
+    #
+    # @example
+    #   client.cancel_order("o1")
+    def cancel_order(id)
+      require_present!(id: id)
+      delete("/v3/orders/#{id}")
+    end
+
+    # Fetch an assigned driver's details for an order.
+    #
+    # Before a driver is assigned Lalamove returns a "not yet" error, surfaced as
+    # a Lalamover::ClientError carrying Lalamove's status and message.
+    #
+    # @param order_id [String] the order id (required)
+    # @param driver_id [String] the driver id (required)
+    # @return [Resources::Driver]
+    #
+    # @example
+    #   driver = client.get_driver("o1", "38274")
+    #   driver.name   # => "Juan"
+    #   driver.phone  # => "+639..."
+    def get_driver(order_id, driver_id)
+      require_present!(order_id: order_id, driver_id: driver_id)
+      Resources::Driver.new(get("/v3/orders/#{order_id}/drivers/#{driver_id}"))
+    end
+
+    # Replace an order's driver (e.g. unresponsive or late). The allowed wait is
+    # enforced by Lalamove, not here: a change before the window is refused and
+    # surfaced as a ClientError. Acts on a *real* delivery in production.
+    #
+    # @param order_id [String] the order id (required)
+    # @param driver_id [String] the current driver id to replace (required)
+    # @param options [Hash] other v3 fields (camelCase), e.g. +reason:+ "DRIVER_UNRESPONSIVE"
+    # @return [Object, nil] Lalamove's response, or nil on an empty success body
+    #
+    # @example
+    #   client.change_driver("o1", "38274", reason: "DRIVER_UNRESPONSIVE")
+    def change_driver(order_id, driver_id, **options)
+      require_present!(order_id: order_id, driver_id: driver_id)
+      delete("/v3/orders/#{order_id}/drivers/#{driver_id}", options.empty? ? nil : options)
+    end
+
+    # Add or raise a priority fee (tip) on an order before a driver accepts it.
+    # After acceptance Lalamove refuses, surfaced as a ClientError.
+    #
+    # @param order_id [String] the order id (required)
+    # @param amount [String, Numeric] the priority fee amount (required)
+    # @param options [Hash] other v3 fields (camelCase)
+    # @return [Object, nil] Lalamove's response, or nil on an empty success body
+    #
+    # @example
+    #   client.add_priority_fee("o1", amount: "20")
+    def add_priority_fee(order_id, amount:, **options)
+      require_present!(order_id: order_id, amount: amount)
+      post("/v3/orders/#{order_id}/priority-fee", { priorityFee: amount }.merge(options))
+    end
+
+    # Register a status-callback URL with Lalamove. This only registers the URL;
+    # it does not make callbacks arrive in local dev, and the host app must still
+    # route and verify inbound webhooks before trusting them (F10).
+    #
+    # @param url [String] the HTTPS callback URL (required)
+    # @return [Object, nil] Lalamove's response, or nil on an empty success body
+    #
+    # @example
+    #   client.set_webhook("https://app.example.com/webhooks/lalamove")
+    def set_webhook(url)
+      require_present!(url: url)
+      patch("/v3/webhook", { url: url })
+    end
+
     private
 
     def build_connection
@@ -112,19 +246,44 @@ module Lalamover
       request(:get, path)
     end
 
+    def patch(path, data)
+      request(:patch, path, body: { data: data })
+    end
+
+    def delete(path, data = nil)
+      request(:delete, path, body: data ? { data: data } : nil)
+    end
+
     def request(method, path, body: nil)
-      payload = body ? JSON.generate(body) : nil
-      response = @connection.run_request(method, path, payload, nil) do |req|
-        req.headers["Content-Type"] = "application/json" if payload
+      instrument(method, path) do
+        payload = body ? JSON.generate(body) : nil
+        response = @connection.run_request(method, path, payload, nil) do |req|
+          req.headers["Content-Type"] = "application/json" if payload
+        end
+        handle(response)
       end
-      handle(response)
     rescue Faraday::TimeoutError, Faraday::ConnectionFailed, Faraday::SSLError, Faraday::Error => e
       raise TransportError, "Network error contacting Lalamove: #{e.message}"
     end
 
+    # Emits an ActiveSupport::Notifications event (method and path only — never
+    # headers, body, or recipient data) when ActiveSupport is loaded, so a Rails
+    # host can log requests via the Railtie. A no-op in plain Ruby.
+    def instrument(method, path, &)
+      return yield unless defined?(ActiveSupport::Notifications)
+
+      ActiveSupport::Notifications.instrument("request.lalamover", method: method, path: path, &)
+    end
+
     def handle(response)
       status = response.status
-      return unwrap(parse_json!(response.body)) if (200..299).cover?(status)
+      if (200..299).cover?(status)
+        body = response.body.to_s
+        # A successful mutation (e.g. cancel_order) may return an empty body.
+        return nil if body.strip.empty?
+
+        return unwrap(parse_json!(body))
+      end
 
       raise_http_error(status, safe_parse(response.body))
     end

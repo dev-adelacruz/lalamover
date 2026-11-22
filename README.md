@@ -12,10 +12,20 @@ for the design and decisions. Contributor guidance lives in [`CLAUDE.md`](CLAUDE
 
 ## Status
 
-Early development. **M2 — Signing and read methods** is in: configuration, HMAC
-request signing, typed errors, input validation, and the four read-only v3
-methods (`get_city_info`, `create_quotation`, `get_quotation`, `get_order`). The
-mutating methods, webhooks, and the Rails layer land in M3.
+Early development.
+
+**M2 — Signing and read methods** is in: configuration, HMAC request signing,
+typed errors, input validation, and the four read-only v3 methods
+(`get_city_info`, `create_quotation`, `get_quotation`, `get_order`).
+
+**M3a — Mutating methods and Rails (partial)** is in: order booking and
+modification (`create_order`, `edit_order`, `cancel_order`), driver methods
+(`get_driver`, `change_driver`), `add_priority_fee`, webhook registration
+(`set_webhook`), and the optional Rails layer (install generator,
+`Lalamover.configure`, a thread-safe default client, and request logging). All
+11 v3 endpoint methods now exist. Inbound webhook *verification* (F10) and its
+Rails controller concern are still to come, and the `create_order` idempotency
+key placement is provisional (see below).
 
 ## Installation
 
@@ -95,6 +105,115 @@ order = client.get_order("0a9b3e2c-9f5a-4e7b-8c21-1d2e3f4a5b6c")
 order.status  # => "ON_GOING"
 order.stops   # => [{ "stopId" => "s1", ... }, ...]
 ```
+
+### Place an order — `create_order`
+
+> ⚠️ `create_order` places a **real** delivery and costs money in production.
+
+A non-empty `idempotency_key` is **required**: its presence is validated before
+any request is sent, and the gem never auto-retries the order POST — so a retry
+can never dispatch two real deliveries.
+
+```ruby
+require "securerandom"
+
+order = client.create_order(
+  quotation_id: quotation.id,
+  sender:     { stopId: "s1", name: "Alice", phone: "+639000000000" },
+  recipients: [{ stopId: "s2", name: "Bob", phone: "+639111111111" }],
+  idempotency_key: SecureRandom.uuid
+)
+order.id      # => "0a9b3e2c-..."
+order.status  # => "ASSIGNING_DRIVER"
+```
+
+> **⚠️ Provisional idempotency-key placement.** The key is currently sent as an
+> `idempotencyKey` field inside the request body. Lalamove's native idempotency
+> mechanism — the exact body-field name, or whether it expects an HTTP header
+> instead — is **not yet confirmed** against their v3 spec (see `docs/prd.md`
+> §12). **This placement must be re-checked against Lalamove's real documentation
+> before it can be trusted to actually prevent a double-booking on Lalamove's
+> side.** The "required, never auto-retried" contract holds regardless of where
+> the key lands on the wire.
+
+### Edit an order — `edit_order`
+
+Lalamove allows **one** edit per order; a second edit is refused by Lalamove and
+surfaced as a `ClientError`.
+
+```ruby
+client.edit_order("0a9b3e2c-...", stops: [{ stopId: "s2", address: "New drop-off" }])
+```
+
+### Cancel an order — `cancel_order`
+
+```ruby
+client.cancel_order("0a9b3e2c-...")  # raises a ClientError if past the policy window
+```
+
+### Driver — `get_driver` and `change_driver`
+
+```ruby
+driver = client.get_driver("0a9b3e2c-...", "38274")
+driver.name   # => "Juan"
+driver.phone  # => "+639..."
+
+# Replace a late/unresponsive driver. The allowed wait is enforced by Lalamove,
+# not here: a change too early is refused and surfaced as a ClientError.
+client.change_driver("0a9b3e2c-...", "38274", reason: "DRIVER_UNRESPONSIVE")
+```
+
+Before a driver is assigned, `get_driver` surfaces Lalamove's "not yet" response
+as a `ClientError`.
+
+### Priority fee — `add_priority_fee`
+
+```ruby
+# Add or raise a tip before a driver accepts. After acceptance Lalamove refuses.
+client.add_priority_fee("0a9b3e2c-...", amount: "20")
+```
+
+### Register a webhook URL — `set_webhook`
+
+```ruby
+client.set_webhook("https://app.example.com/webhooks/lalamove")
+```
+
+This only registers the callback URL. It does not make callbacks arrive in local
+dev, and the host app must still route and verify inbound webhooks before
+trusting them (inbound verification, F10, is not in this release).
+
+## Rails
+
+The gem works in plain Ruby with no Rails loaded. In a Rails app, an optional
+layer loads automatically via a Railtie. Generate an initializer:
+
+```bash
+bin/rails g lalamover:install
+```
+
+This writes `config/initializers/lalamover.rb`, which configures a process-wide,
+thread-safe default client from the environment:
+
+```ruby
+Lalamover.configure do |config|
+  config.api_key    = ENV.fetch("LALAMOVE_API_KEY", nil)
+  config.api_secret = ENV.fetch("LALAMOVE_API_SECRET", nil)
+  config.market     = ENV.fetch("LALAMOVE_MARKET", "PH_MNL")
+  config.env        = ENV.fetch("LALAMOVE_ENV", "sandbox")
+end
+```
+
+Then call Lalamove from anywhere via the default client:
+
+```ruby
+Lalamover.client.get_city_info
+```
+
+`Lalamover.configure` also works without Rails if you prefer a single shared
+client. Each request emits an `ActiveSupport::Notifications` event
+(`request.lalamover`, carrying only the method and path — never secrets, bodies,
+or phone numbers); in Rails the layer logs these through `Rails.logger`.
 
 ### Errors
 

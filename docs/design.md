@@ -137,8 +137,10 @@ datastore to back up.
   missing-secret failure, and the error hierarchy.
 - **Methods:** unit tests with HTTP mocked (WebMock); recorded sandbox
   interactions (VCR) for the happy paths; input-validation tests per method.
-- **Idempotency:** a test proves a replayed `create_order` does not double-book
-  and that order POSTs are not auto-retried.
+- **Idempotency:** a test proves the gem requires a non-empty idempotency key
+  before any request fires and never auto-retries a `create_order` POST; whether
+  Lalamove's own backend deduplicates a replay with the same key is unconfirmed
+  (see §12) and not something the gem can test.
 - **Webhook verifier:** tests for a valid payload, a tampered body, and a missing
   signature.
 - **Rails layer:** tested in a sample app; a separate plain-Ruby context asserts
@@ -177,3 +179,9 @@ commit on `main` plus a built `.gem`; distribution is **private via GitHub sourc
 | 2026-11-22 | Hosts: sandbox `https://rest.sandbox.lalamove.com`, production `https://rest.lalamove.com` | M2 needed concrete hosts; Lalamove's documented v3 REST endpoints, sandbox as the default. |
 | 2026-11-22 | Added `ValidationError` under `Error`, alongside the §9 hierarchy | F11 requires a pre-flight error naming a missing field; it is distinct from the config/HTTP errors in §9. |
 | 2026-11-22 | Signing reads the already-serialized body via Faraday middleware | The signature must cover exactly the bytes sent; a middleware signing `env.request_body` can't drift from the payload. |
+| 2026-11-22 | `create_order` sends the idempotency key as an `idempotencyKey` body field — **provisional** | Lalamove's native idempotency mechanism (field name, or an HTTP header) is unconfirmed (PRD §12). Placement is flagged provisional in code and README and must be re-checked against Lalamove's spec; the "required, never auto-retried" contract holds regardless. |
+| 2026-11-22 | A successful response with an empty body returns `nil`, not a parse error | `cancel_order`/`change_driver` DELETEs may return 200/204 with no body; parsing an empty body would have raised a spurious `TransportError`. |
+| 2026-11-22 | `change_driver` reason and `add_priority_fee` amount passed through; wait/acceptance limits left to Lalamove | We don't know Lalamove's exact wait window or acceptance state, so enforcing them client-side would guess; Lalamove's own refusal is surfaced as a typed `ClientError`. |
+| 2026-11-22 | `Lalamover.configure`/`.client` live in the pure-Ruby core; the Railtie only wires logging and the generator | The default client is useful in plain Ruby too; keeping it out of the Rails layer keeps the Railtie thin and the core free of Rails. |
+| 2026-11-22 | Dev/test dependency is `railties`, not full `rails` | `railties` provides `Rails::Railtie`, `Rails::Generators`, and `ActiveSupport::Notifications` — all the Rails layer needs — at a far smaller footprint. The core gemspec still never depends on Rails. |
+| 2026-11-22 | Requests emit an `ActiveSupport::Notifications` event carrying only method + path | Lets a Rails host log via `Rails.logger` without the gem ever logging secrets, signatures, bodies, or phone numbers; a no-op when ActiveSupport is absent. |

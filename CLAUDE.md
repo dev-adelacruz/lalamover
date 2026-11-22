@@ -20,7 +20,14 @@ not public RubyGems.
 
 ## Current milestone
 
-M2 — Signing and read methods (F1, F2, F3, F4, F8, F11).
+M3 — Mutating methods, idempotency, webhooks, and Rails (F5, F6, F7, F9, F10, F12).
+
+M3a (done): order mutation (F5 — `create_order`/`edit_order`/`cancel_order`,
+with the required, never-auto-retried idempotency key; its body-field placement
+is **provisional** pending Lalamove's real spec), drivers (F6), priority fee
+(F7), webhook registration (F9), and the Rails layer (F12 minus the webhook
+concern). Held back: inbound webhook **verification** (F10) and its Rails
+controller concern — they need Lalamove's confirmed callback signature scheme.
 
 ## Tech stack
 
