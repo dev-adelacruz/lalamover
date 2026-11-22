@@ -32,11 +32,11 @@ in `docs/design.md`.
 
 ## Commands
 
-- Install: `bundle install` (not set up yet: M0)
-- Test: `bundle exec rspec` (not set up yet: M0)
-- Lint: `bundle exec rubocop` (not set up yet: M0)
-- All checks: `bundle exec rake` (not set up yet: M0)
-- Build gem: `gem build lalamover.gemspec` (not set up yet: M0)
+- Install: `bundle install`
+- Test: `bundle exec rspec`
+- Lint: `bundle exec rubocop`
+- All checks: `bundle exec rake` (runs rspec then rubocop; the default task)
+- Build gem: `gem build lalamover.gemspec`
 
 ## How to work here
 
