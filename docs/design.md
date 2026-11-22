@@ -150,7 +150,7 @@ datastore to back up.
 
 Not a hosted service — a library required into host apps. "Release" is a tagged
 commit on `main` plus a built `.gem`; distribution is **private via GitHub source**
-(`gem "lalamover", git: "..."`), not public RubyGems. The owner merges after review.
+(`gem "lalamover", git: "..."`), not public RubyGems. The agent who opened a PR merges it once it's tested and reviewed.
 
 **Where agents work:** your cloud computer. What they need there:
 
@@ -173,3 +173,4 @@ commit on `main` plus a built `.gem`; distribution is **private via GitHub sourc
 | 2026-11-22 | `create_order` requires an idempotency key; no auto-retry on order POST | A retried POST must never dispatch two real deliveries; requiring the key means the guard can't be forgotten. |
 | 2026-11-22 | Private via GitHub source | Internal tooling; no gem server to run; publishable publicly later. |
 | 2026-11-22 | Stateless, no datastore | It is a signing client; persisting recipient data would add privacy risk for no benefit. |
+| 2026-11-22 | Agents merge their own PRs once tested and reviewed, not the owner | owner wants less back-and-forth; QA/review still gate the merge, just the merge button moves. |
