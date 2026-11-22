@@ -174,3 +174,6 @@ commit on `main` plus a built `.gem`; distribution is **private via GitHub sourc
 | 2026-11-22 | Private via GitHub source | Internal tooling; no gem server to run; publishable publicly later. |
 | 2026-11-22 | Stateless, no datastore | It is a signing client; persisting recipient data would add privacy risk for no benefit. |
 | 2026-11-22 | Agents merge their own PRs once tested and reviewed, not the owner | owner wants less back-and-forth; QA/review still gate the merge, just the merge button moves. |
+| 2026-11-22 | Hosts: sandbox `https://rest.sandbox.lalamove.com`, production `https://rest.lalamove.com` | M2 needed concrete hosts; Lalamove's documented v3 REST endpoints, sandbox as the default. |
+| 2026-11-22 | Added `ValidationError` under `Error`, alongside the §9 hierarchy | F11 requires a pre-flight error naming a missing field; it is distinct from the config/HTTP errors in §9. |
+| 2026-11-22 | Signing reads the already-serialized body via Faraday middleware | The signature must cover exactly the bytes sent; a middleware signing `env.request_body` can't drift from the payload. |

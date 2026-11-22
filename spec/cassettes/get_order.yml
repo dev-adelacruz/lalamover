@@ -1,0 +1,30 @@
+---
+http_interactions:
+- request:
+    method: get
+    uri: https://rest.sandbox.lalamove.com/v3/orders/0a9b3e2c-9f5a-4e7b-8c21-1d2e3f4a5b6c
+    body:
+      encoding: US-ASCII
+      string: ''
+    headers:
+      Accept:
+      - application/json
+      Authorization:
+      - "<AUTHORIZATION>"
+      Market:
+      - PH_MNL
+      Request-Id:
+      - "<REQUEST_ID>"
+  response:
+    status:
+      code: 200
+      message: OK
+    headers:
+      Content-Type:
+      - application/json
+    body:
+      encoding: UTF-8
+      string: '{"data":{"orderId":"0a9b3e2c-9f5a-4e7b-8c21-1d2e3f4a5b6c","quotationId":"2797137318281318402","status":"ON_GOING","shareLink":"https://share.lalamove.com/?PH100000","driverId":"38274","priceBreakdown":{"total":"99.00","currency":"PHP"},"stops":[{"stopId":"s1","coordinates":{"lat":"14.5995","lng":"120.9842"},"address":"Manila City Hall","POD":{"status":"PENDING"}},{"stopId":"s2","coordinates":{"lat":"14.5547","lng":"121.0244"},"address":"Makati CBD","POD":{"status":"PENDING"}}]}}'
+    http_version: '1.1'
+  recorded_at: Sat, 22 Nov 2026 10:00:00 GMT
+recorded_with: VCR 6.3.1
