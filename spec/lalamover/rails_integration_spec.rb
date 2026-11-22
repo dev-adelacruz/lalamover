@@ -121,6 +121,55 @@ RSpec.describe "Rails integration" do
       expect { controller.verify_lalamove_webhook }.not_to raise_error
       expect(controller.rendered_status).to be_nil
     end
+
+    # A controller harness that mimics ActionController's single-render guard:
+    # calling #head twice raises, as AbstractController::DoubleRenderError would.
+    # The #create action follows the documented example verbatim — success
+    # response INSIDE the block — so the rejected path renders exactly 401 and
+    # never a second time. A trailing unconditional head :ok would double-render.
+    let(:single_render_controller_class) do
+      Class.new do
+        include Lalamover::Rails::WebhookVerification
+
+        attr_reader :request, :rendered_status, :applied_event
+
+        def initialize(request)
+          @request = request
+        end
+
+        def head(status)
+          raise "DoubleRenderError" if @rendered_status
+
+          @rendered_status = status
+        end
+
+        def create
+          verify_lalamove_webhook do |event|
+            @applied_event = event
+            head :ok
+          end
+        end
+      end
+    end
+
+    it "renders exactly once (200) on the verified path, applying the event" do
+      controller = single_render_controller_class.new(fake_request(signed_body))
+
+      expect { controller.create }.not_to raise_error
+      expect(controller.rendered_status).to eq(:ok)
+      expect(controller.applied_event).to be_a(Lalamover::Resources::WebhookEvent)
+    end
+
+    it "renders exactly once (401) on the forged path, without double-rendering" do
+      forged = JSON.parse(signed_body).merge("signature" => "forged")
+      controller = single_render_controller_class.new(fake_request(JSON.generate(forged)))
+
+      # The documented example is safe only because head :ok lives inside the
+      # block; a trailing head :ok would raise DoubleRenderError here (a 500).
+      expect { controller.create }.not_to raise_error
+      expect(controller.rendered_status).to eq(:unauthorized)
+      expect(controller.applied_event).to be_nil
+    end
   end
 
   describe Lalamover::Generators::InstallGenerator do

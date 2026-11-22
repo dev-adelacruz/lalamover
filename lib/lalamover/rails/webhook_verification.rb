@@ -23,14 +23,18 @@ module Lalamover
     #       verify_lalamove_webhook do |event|
     #         # event is trusted: its signature matched the API secret.
     #         OrderStatusSync.apply(event.event_type, event.data)
+    #         head :ok
     #       end
-    #       head :ok
     #     end
     #   end
     #
     # On a verification failure the method renders +401 Unauthorized+, does not
-    # yield, and returns nil — so the +head :ok+ above is reached only when the
-    # event was genuine (Rails skips the rest of the action once a response is sent).
+    # yield, and returns nil. Put your success response (+head :ok+ above) *inside*
+    # the block so it runs only on the verified path: the concern fails closed and
+    # never yields on failure, but any statement placed *after* the block runs
+    # unconditionally — a second +head+ there would double-render (a 500) on exactly
+    # the forged-webhook case. (Two statements in one action body both run; only a
+    # +before_action+ filter short-circuits the action when it renders.)
     module WebhookVerification
       extend ActiveSupport::Concern
 

@@ -133,7 +133,15 @@ optional, Railtie-gated.
   matches the documented formula; it is not a payload recorded from Lalamove, so
   it does not prove live interop — but the scheme itself is confirmed, so we state
   it with confidence (same spirit as the idempotency caveat, but this one is the
-  confirmed mechanism).
+  confirmed mechanism). **Replay:** verification proves authenticity, not
+  freshness — a captured valid payload stays valid, and Lalamove may retry
+  callbacks — so the host app should handle events idempotently (key off
+  `eventId`) and may reject implausibly old `timestamp`s; the gem stays stateless
+  and does not track seen events. **Rails example:** the host's success response
+  (`head :ok`) must sit *inside* the `verify_lalamove_webhook` block, not after
+  it — unlike a `before_action` filter, a statement after the block runs
+  unconditionally, so a trailing `head` would double-render (a 500) on the
+  rejected-webhook path.
 
 ## 7. User interface
 
@@ -225,3 +233,4 @@ commit on `main` plus a built `.gem`; distribution is **private via GitHub sourc
 | 2026-11-22 | `WebhookError` for all verification failures; signature/apiKey compared with `OpenSSL.secure_compare` | One typed rejection reusing the `Error` hierarchy (not a parallel one); constant-time comparison keeps the checks off a timing side channel a plain `==` would open. |
 | 2026-11-22 | Webhook fixtures are self-generated, not Lalamove-recorded | We lack a payload signed with Lalamove's real secret, so tests sign their own with the confirmed formula. This proves round-trip consistency and formula-conformance, not live interop — stated with confidence because the scheme itself is confirmed. |
 | 2026-11-22 | Rails webhook concern `Lalamover::Rails::WebhookVerification` pulls `path` from `request.path` and credentials from the default client | The signed path must equal the registered callback path, which is the request's own path at verify time; reusing the configured default client keeps the concern a thin, stateless wrapper over `Webhook.verify`. |
+| 2026-11-22 | Documented Rails example puts the success `head :ok` *inside* the `verify_lalamove_webhook` block | A statement after the block runs unconditionally (unlike a `before_action` filter), so a trailing `head` would double-render a 500 on the rejected-webhook path. The concern still fails closed; this is example-only guidance, plus a replay note (handle events idempotently via `eventId`). |

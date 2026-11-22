@@ -274,16 +274,23 @@ class LalamoveWebhooksController < ApplicationController
     verify_lalamove_webhook do |event|
       # event is trusted: its signature matched the API secret.
       OrderStatusSync.apply(event.event_type, event.data)
+      head :ok
     end
-    head :ok
   end
 end
 ```
 
 Route Lalamove's callback to this action, and register the matching path with
 `set_webhook("https://app.example.com/webhooks/lalamove")`. The concern persists
-nothing. On a failure it has already rendered `401`, so Rails skips the rest of
-the action and the `head :ok` is reached only for a genuine event.
+nothing. On a failure it renders `401` and does not yield. Keep your success
+response (`head :ok`) **inside** the block: unlike a `before_action` filter, a
+statement placed *after* the block still runs unconditionally, so a second `head`
+there would double-render (a 500) on exactly the forged-webhook case.
+
+Lalamove may retry or replay callbacks, and verification alone doesn't prove
+freshness — a captured valid payload stays valid. Treat the handler as
+idempotent (key off `event.event_id`), and reject or ignore events whose
+`timestamp` is implausibly old if your flow is sensitive to replay.
 
 ### Errors
 
