@@ -20,7 +20,7 @@ not public RubyGems.
 
 ## Current milestone
 
-M0 — Setup.
+M2 — Signing and read methods (F1, F2, F3, F4, F8, F11).
 
 ## Tech stack
 

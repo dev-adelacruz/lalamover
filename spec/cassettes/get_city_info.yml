@@ -1,0 +1,30 @@
+---
+http_interactions:
+- request:
+    method: get
+    uri: https://rest.sandbox.lalamove.com/v3/cities
+    body:
+      encoding: US-ASCII
+      string: ''
+    headers:
+      Accept:
+      - application/json
+      Authorization:
+      - "<AUTHORIZATION>"
+      Market:
+      - PH_MNL
+      Request-Id:
+      - "<REQUEST_ID>"
+  response:
+    status:
+      code: 200
+      message: OK
+    headers:
+      Content-Type:
+      - application/json
+    body:
+      encoding: UTF-8
+      string: '{"data":[{"locode":"PH_MNL","name":"Manila","services":[{"key":"MOTORCYCLE","description":"Motorcycle","dimensions":{"height":{"value":"0.5","unit":"m"},"width":{"value":"0.5","unit":"m"},"length":{"value":"0.5","unit":"m"}},"load":{"value":"20","unit":"kg"},"specialRequests":[{"name":"CASH_ON_DELIVERY","description":"Cash on delivery"}]}]}]}'
+    http_version: '1.1'
+  recorded_at: Sat, 22 Nov 2026 10:00:00 GMT
+recorded_with: VCR 6.3.1

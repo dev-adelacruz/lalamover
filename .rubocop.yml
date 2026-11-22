@@ -13,3 +13,9 @@ Metrics/BlockLength:
   Exclude:
     - "spec/**/*"
     - "*.gemspec"
+
+# The public methods mirror Lalamove's v3 endpoints (get_order, get_quotation,
+# get_city_info); the get_ prefix is a deliberate, documented API name.
+Naming/AccessorMethodName:
+  Exclude:
+    - "lib/lalamover/client.rb"

@@ -33,6 +33,7 @@ Gem::Specification.new do |spec|
   spec.executables = spec.files.grep(%r{\Aexe/}) { |f| File.basename(f) }
   spec.require_paths = ["lib"]
 
-  # Runtime and development dependencies are added in later milestones as the
-  # HTTP client, signing, and Rails layer land (see docs/prd.md milestones).
+  # HTTP client. Signing uses the Ruby stdlib (openssl/securerandom/json), so no
+  # extra crypto dependency. The Rails layer (M3) stays a development dependency.
+  spec.add_dependency "faraday", "~> 2.0"
 end
