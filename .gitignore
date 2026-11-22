@@ -1,4 +1,20 @@
 .DS_Store
+
+# Secrets and local config
 .env
 .env.*
 !.env.example
+
+# Bundler / gems
+/.bundle/
+/vendor/
+*.gem
+Gemfile.lock
+
+# Test and coverage output
+.rspec_status
+/coverage/
+/tmp/
+/pkg/
+/doc/
+/.yardoc/
