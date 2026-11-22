@@ -18,14 +18,14 @@ Early development.
 typed errors, input validation, and the four read-only v3 methods
 (`get_city_info`, `create_quotation`, `get_quotation`, `get_order`).
 
-**M3a — Mutating methods and Rails (partial)** is in: order booking and
-modification (`create_order`, `edit_order`, `cancel_order`), driver methods
+**M3 — Mutating methods, idempotency, webhooks, and Rails** is in: order booking
+and modification (`create_order`, `edit_order`, `cancel_order`), driver methods
 (`get_driver`, `change_driver`), `add_priority_fee`, webhook registration
-(`set_webhook`), and the optional Rails layer (install generator,
-`Lalamover.configure`, a thread-safe default client, and request logging). All
-11 v3 endpoint methods now exist. Inbound webhook *verification* (F10) and its
-Rails controller concern are still to come, and the `create_order` idempotency
-key placement is provisional (see below).
+(`set_webhook`), inbound webhook verification (`Lalamover::Webhook.verify`), and
+the optional Rails layer (install generator, `Lalamover.configure`, a thread-safe
+default client, request logging, and the webhook controller concern). All 11 v3
+endpoint methods now exist. The `create_order` idempotency key placement is still
+provisional (see below).
 
 ## Installation
 
@@ -181,7 +181,49 @@ client.set_webhook("https://app.example.com/webhooks/lalamove")
 
 This only registers the callback URL. It does not make callbacks arrive in local
 dev, and the host app must still route and verify inbound webhooks before
-trusting them (inbound verification, F10, is not in this release).
+trusting them (see the next section).
+
+### Verify an inbound webhook — `Lalamover::Webhook.verify`
+
+When Lalamove POSTs a status callback to your URL, verify it before acting on it.
+Unlike outbound calls, Lalamove does **not** put the signature in a header — the
+JSON body carries `apiKey`, `timestamp`, `signature`, `eventId`, `eventType`,
+`eventVersion`, and `data`. `verify` recomputes the signature over the documented
+string and, on a match, returns a trusted event; on any failure it raises
+`Lalamover::WebhookError` (never a silent pass). You pass the raw body, the path
+you registered with `set_webhook`, and your secret and key:
+
+```ruby
+require "lalamover"
+
+event = Lalamover::Webhook.verify(
+  body: raw_request_body,              # the raw POST body, unparsed
+  path: "/webhooks/lalamove",          # the path you registered with set_webhook
+  secret: ENV.fetch("LALAMOVE_API_SECRET"),
+  api_key: ENV.fetch("LALAMOVE_API_KEY")
+)
+
+event.event_type   # => "ORDER_STATUS_CHANGED"
+event.event_id     # => "evt-1"
+event.data         # => { "order" => { ... } }   # trusted; safe to act on
+
+# A tampered body, forged signature, wrong apiKey, missing field, or non-JSON
+# body raises instead:
+begin
+  Lalamover::Webhook.verify(body: tampered, path: "/webhooks/lalamove",
+                            secret: secret, api_key: api_key)
+rescue Lalamover::WebhookError => e
+  # reject the request (e.g. render 401) — do not act on the event
+end
+```
+
+The signature covers `TIMESTAMP\r\nPOST\r\nPATH\r\n\r\nBODY`, where `BODY` is the
+`data` object re-serialized as compact JSON — the same HMAC-SHA256 scheme as
+outbound signing, with the same secret (there is no separate webhook secret). See
+`docs/design.md` §6 for the full scheme. The gem's tests sign their own fixtures
+with this formula and assert `verify` accepts them and rejects every mutation;
+that proves the round-trip is internally consistent, not live interop with a
+Lalamove-recorded payload.
 
 ## Rails
 
@@ -214,6 +256,41 @@ Lalamover.client.get_city_info
 client. Each request emits an `ActiveSupport::Notifications` event
 (`request.lalamover`, carrying only the method and path — never secrets, bodies,
 or phone numbers); in Rails the layer logs these through `Rails.logger`.
+
+### Webhook controller concern
+
+For inbound callbacks, `include Lalamover::Rails::WebhookVerification` in a
+controller instead of hand-rolling the crypto. It verifies the request with
+`Lalamover::Webhook.verify`, pulling the signed path from `request.path` and the
+secret/key from the configured default client, then yields the trusted event — or
+renders `401 Unauthorized` and does not yield when verification fails:
+
+```ruby
+class LalamoveWebhooksController < ApplicationController
+  include Lalamover::Rails::WebhookVerification
+  skip_before_action :verify_authenticity_token   # Lalamove isn't a browser
+
+  def create
+    verify_lalamove_webhook do |event|
+      # event is trusted: its signature matched the API secret.
+      OrderStatusSync.apply(event.event_type, event.data)
+      head :ok
+    end
+  end
+end
+```
+
+Route Lalamove's callback to this action, and register the matching path with
+`set_webhook("https://app.example.com/webhooks/lalamove")`. The concern persists
+nothing. On a failure it renders `401` and does not yield. Keep your success
+response (`head :ok`) **inside** the block: unlike a `before_action` filter, a
+statement placed *after* the block still runs unconditionally, so a second `head`
+there would double-render (a 500) on exactly the forged-webhook case.
+
+Lalamove may retry or replay callbacks, and verification alone doesn't prove
+freshness — a captured valid payload stays valid. Treat the handler as
+idempotent (key off `event.event_id`), and reject or ignore events whose
+`timestamp` is implausibly old if your flow is sensitive to replay.
 
 ### Errors
 

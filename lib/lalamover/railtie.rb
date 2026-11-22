@@ -1,11 +1,13 @@
 # frozen_string_literal: true
 
 require "rails/railtie"
+require_relative "rails/webhook_verification"
 
 module Lalamover
   # Loaded only when Rails is present (see lib/lalamover.rb). It subscribes to the
-  # gem's request instrumentation and logs each call through +Rails.logger+, and
-  # it lets Rails discover the install generator under lib/generators. The
+  # gem's request instrumentation and logs each call through +Rails.logger+, lets
+  # Rails discover the install generator under lib/generators, and pulls in the
+  # webhook controller concern (Lalamover::Rails::WebhookVerification). The
   # pure-Ruby core never loads this file, so a non-Rails app pulls in zero Rails
   # code.
   class Railtie < ::Rails::Railtie
