@@ -38,4 +38,10 @@ module Lalamover
   # Raised for a network failure, timeout, or a non-JSON response body — never a
   # silent nil.
   class TransportError < Error; end
+
+  # Raised when an inbound webhook fails verification: a non-JSON body, a missing
+  # required field (apiKey, timestamp, signature, data), an apiKey that does not
+  # match the configured key, or a signature that does not match the recomputed
+  # one. A rejection, never a silent pass — the host app must not act on the event.
+  class WebhookError < Error; end
 end

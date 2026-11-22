@@ -6,6 +6,7 @@ require_relative "lalamover/configuration"
 require_relative "lalamover/signing"
 require_relative "lalamover/resources"
 require_relative "lalamover/signature_middleware"
+require_relative "lalamover/webhook"
 require_relative "lalamover/client"
 require_relative "lalamover/configure"
 

@@ -26,8 +26,13 @@ M3a (done): order mutation (F5 — `create_order`/`edit_order`/`cancel_order`,
 with the required, never-auto-retried idempotency key; its body-field placement
 is **provisional** pending Lalamove's real spec), drivers (F6), priority fee
 (F7), webhook registration (F9), and the Rails layer (F12 minus the webhook
-concern). Held back: inbound webhook **verification** (F10) and its Rails
-controller concern — they need Lalamove's confirmed callback signature scheme.
+concern).
+
+M3b (done): inbound webhook **verification** (F10 — `Lalamover::Webhook.verify`)
+and its Rails controller concern (`Lalamover::Rails::WebhookVerification`),
+completing F12. Lalamove's callback signature scheme is now confirmed (the
+signature is in the JSON body, not a header; see `docs/design.md` §6). With this,
+M3 — and the PRD's M0–M3 — is complete.
 
 ## Tech stack
 

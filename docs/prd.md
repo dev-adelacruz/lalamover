@@ -251,7 +251,10 @@ the 11 endpoints is documented with a runnable example.
   key header, or idempotency must rest on reusing a single quotation id. To confirm
   against Lalamove docs in M3; the gem's no-auto-retry contract holds regardless.
   Blocks nothing in M0–M2.
-- **Exact inbound webhook signature scheme** — the header name and string-to-sign
-  for callbacks, to confirm against Lalamove docs in M3. Blocks F10 only.
+- **Exact inbound webhook signature scheme** — ✅ **Confirmed in M3** (was: the
+  header name and string-to-sign for callbacks). There is no header; the signature
+  rides in the JSON body, and the string-to-sign is
+  `TIMESTAMP\r\nPOST\r\nPATH\r\n\r\nBODY` (HMAC-SHA256, same API secret as
+  outbound). Implemented in F10; full scheme in `docs/design.md` §6.
 - Success metrics beyond "used by Kalikaya and one more app" — owner to decide
   later; blocks nothing.

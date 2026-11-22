@@ -79,11 +79,17 @@ only during the call that forwards it and is never stored or logged.
 | `get_city_info` | GET `/v3/cities` |
 | `set_webhook` | PATCH `/v3/webhook` |
 
-**Plus:** `Lalamover::Webhook.verify(body:, signature:, secret:)` for inbound
-callbacks (not an endpoint; a local verification helper).
+**Plus:** `Lalamover::Webhook.verify(body:, path:, secret:, api_key:)` for inbound
+callbacks (not an endpoint; a local verification helper). The signature is not an
+HTTP header — it rides inside the JSON body — so `verify` takes the raw body plus
+the registered callback `path` and the API key/secret, not a separate `signature:`
+argument (the original §5 shape); see §6. Returns a `Resources::WebhookEvent` or
+raises `WebhookError`.
 **Outbound:** signed HTTPS calls to the Lalamove v3 host (sandbox or production).
-**Rails:** `Lalamover.configure`, `rails g lalamover:install`, and a webhook
-controller concern — all optional, Railtie-gated.
+**Rails:** `Lalamover.configure`, `rails g lalamover:install`, and the webhook
+controller concern `Lalamover::Rails::WebhookVerification` (reuses `Webhook.verify`,
+pulls `path` from `request.path`, yields the trusted event or renders 401) — all
+optional, Railtie-gated.
 
 ## 6. Key flows
 
@@ -101,8 +107,33 @@ controller concern — all optional, Railtie-gated.
   the same key is recognized rather than creating a second delivery. Exact native
   mechanism confirmed in M3.
 - **Inbound webhook.** The host app routes the callback to the verifier (or the
-  Rails concern), which recomputes the signature over the raw body and rejects any
-  mismatch before the app acts on the event.
+  Rails concern), which recomputes the signature and rejects any mismatch before
+  the app acts on the event. **Confirmed scheme** (was a PRD §12 open question):
+  Lalamove does **not** send the signature in an HTTP header — the inbound JSON
+  body carries `apiKey`, `timestamp` (unix seconds), `signature`, `eventId`,
+  `eventType`, `eventVersion`, and `data`. The string to sign has the same shape
+  as the outbound one (§6 request signing),
+  `TIMESTAMP\r\nPOST\r\nPATH\r\n\r\nBODY`, where `TIMESTAMP` is the payload's own
+  `timestamp` as a string, `POST` is literal (Lalamove always POSTs to the
+  callback URL), `PATH` is the path of the URL registered via `set_webhook` (the
+  gem can't know its own mount path, so the caller supplies it), and `BODY` is the
+  `data` object re-serialized as compact JSON (`JSON.generate` on the parsed
+  `data` hash — Ruby preserves `JSON.parse` key order, reproducing what Lalamove
+  signed, as their own reference implementation does). HMAC-SHA256, lowercase hex,
+  with the same `LALAMOVE_API_SECRET` as outbound — there is no separate webhook
+  secret, so `Webhook.verify` reuses `Signing.sign`. Validation order: parse JSON
+  (reject non-JSON) → require `apiKey`/`timestamp`/`signature`/`data` → match
+  `apiKey` to the configured key → recompute and compare the signature with
+  `OpenSSL.secure_compare` (constant-time, not `==`) → return a trusted
+  `WebhookEvent`. Any failure raises `WebhookError`; nothing is a silent pass.
+  **Fixtures are self-generated:** we sign a sample payload with this formula and
+  a known test secret, then assert `verify` accepts it and rejects each mutation
+  (tampered body, forged signature, wrong `apiKey`/`timestamp`/path, missing
+  field, non-JSON). That proves the round-trip is internally consistent and
+  matches the documented formula; it is not a payload recorded from Lalamove, so
+  it does not prove live interop — but the scheme itself is confirmed, so we state
+  it with confidence (same spirit as the idempotency caveat, but this one is the
+  confirmed mechanism).
 
 ## 7. User interface
 
@@ -141,8 +172,12 @@ datastore to back up.
   before any request fires and never auto-retries a `create_order` POST; whether
   Lalamove's own backend deduplicates a replay with the same key is unconfirmed
   (see §12) and not something the gem can test.
-- **Webhook verifier:** tests for a valid payload, a tampered body, and a missing
-  signature.
+- **Webhook verifier:** tests sign a sample payload with the confirmed formula and
+  a known test secret, then assert `verify` accepts it and rejects every mutation
+  (tampered body, forged signature, wrong `apiKey`/`timestamp`, wrong path, each
+  missing required field, non-JSON body). Fixtures are self-generated, not a
+  Lalamove-recorded payload (see §6), so they prove round-trip consistency, not
+  live interop.
 - **Rails layer:** tested in a sample app; a separate plain-Ruby context asserts
   `require "lalamover"` loads no Rails.
 - **Manual milestone check:** with real sandbox creds, run quote → order → track →
@@ -185,3 +220,8 @@ commit on `main` plus a built `.gem`; distribution is **private via GitHub sourc
 | 2026-11-22 | `Lalamover.configure`/`.client` live in the pure-Ruby core; the Railtie only wires logging and the generator | The default client is useful in plain Ruby too; keeping it out of the Rails layer keeps the Railtie thin and the core free of Rails. |
 | 2026-11-22 | Dev/test dependency is `railties`, not full `rails` | `railties` provides `Rails::Railtie`, `Rails::Generators`, and `ActiveSupport::Notifications` — all the Rails layer needs — at a far smaller footprint. The core gemspec still never depends on Rails. |
 | 2026-11-22 | Requests emit an `ActiveSupport::Notifications` event carrying only method + path | Lets a Rails host log via `Rails.logger` without the gem ever logging secrets, signatures, bodies, or phone numbers; a no-op when ActiveSupport is absent. |
+| 2026-11-22 | Inbound webhook signature is in the JSON body, not a header; `Webhook.verify` takes `body:/path:/secret:/api_key:` | Confirmed from Lalamove's webhook docs (resolves the PRD §12 open question). The payload carries its own `signature`, so `verify` can't take a `signature:` arg; the signed `PATH` is the registered callback path the gem can't infer, so the caller supplies it. |
+| 2026-11-22 | Webhook string-to-sign reuses `Signing.sign`; `BODY` is the `data` object re-serialized as compact JSON | The inbound scheme is the outbound shape with `POST` literal and the payload's own timestamp; the digest step is identical, so the one HMAC implementation stays in `Signing`. Lalamove signs only `data`, re-stringified, matching its reference implementation. |
+| 2026-11-22 | `WebhookError` for all verification failures; signature/apiKey compared with `OpenSSL.secure_compare` | One typed rejection reusing the `Error` hierarchy (not a parallel one); constant-time comparison keeps the checks off a timing side channel a plain `==` would open. |
+| 2026-11-22 | Webhook fixtures are self-generated, not Lalamove-recorded | We lack a payload signed with Lalamove's real secret, so tests sign their own with the confirmed formula. This proves round-trip consistency and formula-conformance, not live interop — stated with confidence because the scheme itself is confirmed. |
+| 2026-11-22 | Rails webhook concern `Lalamover::Rails::WebhookVerification` pulls `path` from `request.path` and credentials from the default client | The signed path must equal the registered callback path, which is the request's own path at verify time; reusing the configured default client keeps the concern a thin, stateless wrapper over `Webhook.verify`. |
