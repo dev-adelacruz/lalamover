@@ -78,6 +78,36 @@ module Lalamover
       def driver_id
         @data["driverId"]
       end
+
+      def share_link
+        @data["shareLink"]
+      end
+    end
+
+    # An assigned driver: id, name, masked phone, plate, and location when the
+    # order has one. A thin reader over Lalamove's driver payload.
+    class Driver
+      include Wrapper
+
+      def id
+        @data["driverId"]
+      end
+
+      def name
+        @data["name"]
+      end
+
+      def phone
+        @data["phone"]
+      end
+
+      def plate_number
+        @data["plateNumber"]
+      end
+
+      def coordinates
+        @data["coordinates"]
+      end
     end
 
     # A single city in a market: its locode, name, and available service types.

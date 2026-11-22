@@ -1,0 +1,30 @@
+---
+http_interactions:
+- request:
+    method: delete
+    uri: https://rest.sandbox.lalamove.com/v3/orders/0a9b3e2c-9f5a-4e7b-8c21-1d2e3f4a5b6c
+    body:
+      encoding: US-ASCII
+      string: ''
+    headers:
+      Accept:
+      - application/json
+      Authorization:
+      - "<AUTHORIZATION>"
+      Market:
+      - PH_MNL
+      Request-Id:
+      - "<REQUEST_ID>"
+  response:
+    status:
+      code: 200
+      message: OK
+    headers:
+      Content-Type:
+      - application/json
+    body:
+      encoding: UTF-8
+      string: ''
+    http_version: '1.1'
+  recorded_at: Sat, 22 Nov 2026 10:06:00 GMT
+recorded_with: VCR 6.3.1

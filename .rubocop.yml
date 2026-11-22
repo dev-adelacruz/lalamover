@@ -19,3 +19,10 @@ Metrics/BlockLength:
 Naming/AccessorMethodName:
   Exclude:
     - "lib/lalamover/client.rb"
+
+# Client is one documented method per v3 endpoint (11 of them). Keeping them in
+# one class is the design (one client, one method per endpoint); splitting purely
+# to satisfy a line count would hurt readability.
+Metrics/ClassLength:
+  Exclude:
+    - "lib/lalamover/client.rb"

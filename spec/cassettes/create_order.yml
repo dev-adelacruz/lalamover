@@ -1,0 +1,32 @@
+---
+http_interactions:
+- request:
+    method: post
+    uri: https://rest.sandbox.lalamove.com/v3/orders
+    body:
+      encoding: UTF-8
+      string: '{"data":{"quotationId":"2797137318281318402","sender":{"stopId":"s1","name":"Alice","phone":"+639000000000"},"recipients":[{"stopId":"s2","name":"Bob","phone":"+639111111111"}],"idempotencyKey":"idem-abc-123"}}'
+    headers:
+      Accept:
+      - application/json
+      Authorization:
+      - "<AUTHORIZATION>"
+      Market:
+      - PH_MNL
+      Request-Id:
+      - "<REQUEST_ID>"
+      Content-Type:
+      - application/json
+  response:
+    status:
+      code: 201
+      message: Created
+    headers:
+      Content-Type:
+      - application/json
+    body:
+      encoding: UTF-8
+      string: '{"data":{"orderId":"0a9b3e2c-9f5a-4e7b-8c21-1d2e3f4a5b6c","quotationId":"2797137318281318402","status":"ASSIGNING_DRIVER","shareLink":"https://share.lalamove.com/?PH100000","priceBreakdown":{"total":"99.00","currency":"PHP"}}}'
+    http_version: '1.1'
+  recorded_at: Sat, 22 Nov 2026 10:05:00 GMT
+recorded_with: VCR 6.3.1

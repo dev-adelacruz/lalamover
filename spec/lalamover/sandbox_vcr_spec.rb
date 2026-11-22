@@ -41,4 +41,20 @@ RSpec.describe "Lalamover::Client sandbox round-trips", :vcr do
     expect(order.id).to eq("0a9b3e2c-9f5a-4e7b-8c21-1d2e3f4a5b6c")
     expect(order.status).to eq("ON_GOING")
   end
+
+  it "create_order returns a placed order id and status", vcr: { cassette_name: "create_order" } do
+    order = client.create_order(
+      quotation_id: "2797137318281318402",
+      sender: { stopId: "s1", name: "Alice", phone: "+639000000000" },
+      recipients: [{ stopId: "s2", name: "Bob", phone: "+639111111111" }],
+      idempotency_key: "idem-abc-123"
+    )
+
+    expect(order.id).to eq("0a9b3e2c-9f5a-4e7b-8c21-1d2e3f4a5b6c")
+    expect(order.status).to eq("ASSIGNING_DRIVER")
+  end
+
+  it "cancel_order succeeds on a cancellable order", vcr: { cassette_name: "cancel_order" } do
+    expect(client.cancel_order("0a9b3e2c-9f5a-4e7b-8c21-1d2e3f4a5b6c")).to be_nil
+  end
 end
