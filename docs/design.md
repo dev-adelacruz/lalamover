@@ -137,8 +137,10 @@ datastore to back up.
   missing-secret failure, and the error hierarchy.
 - **Methods:** unit tests with HTTP mocked (WebMock); recorded sandbox
   interactions (VCR) for the happy paths; input-validation tests per method.
-- **Idempotency:** a test proves a replayed `create_order` does not double-book
-  and that order POSTs are not auto-retried.
+- **Idempotency:** a test proves the gem requires a non-empty idempotency key
+  before any request fires and never auto-retries a `create_order` POST; whether
+  Lalamove's own backend deduplicates a replay with the same key is unconfirmed
+  (see §12) and not something the gem can test.
 - **Webhook verifier:** tests for a valid payload, a tampered body, and a missing
   signature.
 - **Rails layer:** tested in a sample app; a separate plain-Ruby context asserts
