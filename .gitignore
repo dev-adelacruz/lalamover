@@ -12,6 +12,7 @@
 Gemfile.lock
 
 # Test and coverage output
+.rspec_status
 /coverage/
 /tmp/
 /pkg/
