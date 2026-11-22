@@ -118,7 +118,7 @@ module Lalamover
         req.headers["Content-Type"] = "application/json" if payload
       end
       handle(response)
-    rescue Faraday::TimeoutError, Faraday::ConnectionFailed, Faraday::SSLError => e
+    rescue Faraday::TimeoutError, Faraday::ConnectionFailed, Faraday::SSLError, Faraday::Error => e
       raise TransportError, "Network error contacting Lalamove: #{e.message}"
     end
 

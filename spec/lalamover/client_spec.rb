@@ -141,5 +141,11 @@ RSpec.describe Lalamover::Client do
 
       expect { client.get_city_info }.to raise_error(Lalamover::TransportError, /Network error/)
     end
+
+    it "maps any other Faraday error to a TransportError via the backstop rescue" do
+      stub_request(:get, "#{host}/v3/cities").to_raise(Faraday::Error.new("adapter blew up"))
+
+      expect { client.get_city_info }.to raise_error(Lalamover::TransportError, /Network error/)
+    end
   end
 end
