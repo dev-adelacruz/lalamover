@@ -9,9 +9,11 @@ module Lalamover
   # only; it makes no network call and persists nothing.
   #
   # Unlike the outbound scheme, Lalamove does NOT put the signature in an HTTP
-  # header. The inbound JSON body carries everything: +apiKey+, +timestamp+ (unix
-  # seconds), +signature+, +eventId+, +eventType+, +eventVersion+, and +data+ (the
-  # event payload). The signature covers a string of the same shape as the
+  # header. The inbound JSON body carries everything: +apiKey+, +timestamp+ (a
+  # unix timestamp; unit not independently confirmed — verification uses it
+  # verbatim, so it is unit-agnostic), +signature+, +eventId+, +eventType+,
+  # +eventVersion+, and +data+ (the event payload). The signature covers a string
+  # of the same shape as the
   # outbound signing string (see Lalamover::Signing):
   #
   #   TIMESTAMP\r\nPOST\r\nPATH\r\n\r\nBODY
