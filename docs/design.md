@@ -110,7 +110,8 @@ optional, Railtie-gated.
   Rails concern), which recomputes the signature and rejects any mismatch before
   the app acts on the event. **Confirmed scheme** (was a PRD §12 open question):
   Lalamove does **not** send the signature in an HTTP header — the inbound JSON
-  body carries `apiKey`, `timestamp` (unix seconds), `signature`, `eventId`,
+  body carries `apiKey`, `timestamp` (a unix timestamp; unit not independently
+  confirmed, and immaterial here since `verify` uses it verbatim), `signature`, `eventId`,
   `eventType`, `eventVersion`, and `data`. The string to sign has the same shape
   as the outbound one (§6 request signing),
   `TIMESTAMP\r\nPOST\r\nPATH\r\n\r\nBODY`, where `TIMESTAMP` is the payload's own

@@ -134,7 +134,9 @@ module Lalamover
         @payload["eventId"]
       end
 
-      # The event's own timestamp (unix seconds) — the one covered by the signature.
+      # The event's own unix timestamp — the one covered by the signature. The
+      # unit (seconds vs milliseconds) is not independently confirmed; it is used
+      # verbatim in verification, so correctness does not depend on it.
       def timestamp
         @payload["timestamp"]
       end
