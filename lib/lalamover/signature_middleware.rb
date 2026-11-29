@@ -8,6 +8,10 @@ module Lalamover
   # Lalamove requires: an HMAC Authorization header, the Market, and a unique
   # Request-ID nonce. It reads the already-serialized request body so the
   # signature covers exactly what is sent.
+  #
+  # Request-ID is only defaulted when the caller hasn't already set one, so a
+  # method that wants a stable, caller-supplied nonce (e.g. #create_order passing
+  # its idempotency key) can set the header itself and have it preserved.
   class SignatureMiddleware < Faraday::Middleware
     def initialize(app, configuration)
       super(app)
@@ -28,7 +32,7 @@ module Lalamover
     def apply_headers(headers, timestamp, signature)
       headers["Authorization"] = "hmac #{@config.api_key}:#{timestamp}:#{signature}"
       headers["Market"] = @config.market
-      headers["Request-ID"] = SecureRandom.uuid
+      headers["Request-ID"] ||= SecureRandom.uuid
       headers["Accept"] = "application/json"
     end
 

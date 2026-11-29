@@ -33,16 +33,19 @@ RSpec.describe Lalamover::Client do
       expect(stub).to have_been_made
     end
 
-    it "sends the idempotency key through as an idempotencyKey body field" do
+    it "sends the idempotency key as the Request-ID header, never an idempotencyKey body field" do
       stub = stub_json(:post, "/v3/orders", status: 201, body: { data: { orderId: "o1" } })
 
       client.create_order(
         quotation_id: "q1", sender: sender, recipients: recipients, idempotency_key: "idem-xyz"
       )
 
+      # The live v3 /orders endpoint rejects an unknown idempotencyKey property, so the key must
+      # ride as the Request-ID header (and override the middleware's default UUID), never the body.
       expect(stub.with do |req|
         body = JSON.parse(req.body)
-        body.dig("data", "idempotencyKey") == "idem-xyz" &&
+        req.headers["Request-Id"] == "idem-xyz" &&
+          !body["data"].key?("idempotencyKey") &&
           body.dig("data", "quotationId") == "q1" &&
           body.dig("data", "recipients").length == 1
       end).to have_been_made

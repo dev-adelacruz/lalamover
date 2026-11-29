@@ -102,14 +102,15 @@ module Lalamover
     # before any request is sent, and this method never auto-retries the POST, so
     # a retry can never dispatch two real deliveries.
     #
-    # @note PROVISIONAL idempotency-key placement — the key is sent as an
-    #   +idempotencyKey+ field inside the request body. Lalamove's native
-    #   idempotency mechanism (the exact body-field name, or whether it expects an
-    #   HTTP header instead) is **not yet confirmed** against their v3 spec (see
-    #   docs/prd.md §12). This placement must be re-checked against Lalamove's real
-    #   documentation before it can be trusted to actually prevent a double-booking
-    #   on Lalamove's side. The "required + never auto-retried" contract holds
-    #   regardless of where the key lands on the wire.
+    # @note Confirmed against Lalamove's live v3 sandbox: the key is sent as the
+    #   +Request-ID+ HTTP header, not a body field (the API rejects an unknown
+    #   +idempotencyKey+ property). Lalamove v3 has **no** native idempotency —
+    #   Request-ID is documented as a tracing nonce only — so it provides no
+    #   server-side de-dup. Preventing a double booking is therefore the caller's
+    #   job: the "required + never auto-retried" contract here, plus a caller-side
+    #   guard (e.g. refusing to re-book an order that already has a Lalamove order
+    #   id). Passing a stable key still gives one Request-ID per logical order for
+    #   tracing across retries.
     #
     # @param quotation_id [String] a quotation id from #create_quotation (required)
     # @param sender [Hash] sender stop details, e.g. +stopId+, +name+, +phone+ (required)
@@ -130,11 +131,13 @@ module Lalamover
     def create_order(quotation_id:, sender:, recipients:, idempotency_key:, **options)
       require_present!(quotation_id: quotation_id, sender: sender, idempotency_key: idempotency_key)
       require_non_empty!(recipients: recipients)
-      # PROVISIONAL: +idempotencyKey+ body field — unconfirmed placement, see the
-      # @note above and docs/prd.md §12. Never auto-retried (no retry middleware).
-      body = { quotationId: quotation_id, sender: sender, recipients: recipients,
-               idempotencyKey: idempotency_key }.merge(options)
-      Resources::Order.new(post("/v3/orders", body))
+      # The idempotency key rides as the Request-ID header, NOT a body field: the live v3
+      # /orders endpoint rejects an unknown +idempotencyKey+ property ("additionalProperties
+      # not allowed"). Request-ID is the only per-request identifier Lalamove documents; it is
+      # a tracing nonce, so it gives no server-side de-dup — the "required + never auto-retried"
+      # contract plus a caller-side guard remain the real double-booking protection (see @note).
+      body = { quotationId: quotation_id, sender: sender, recipients: recipients }.merge(options)
+      Resources::Order.new(post("/v3/orders", body, headers: { "Request-ID" => idempotency_key }))
     end
 
     # Edit a placed order (e.g. change a drop-off). Lalamove allows ONE edit per
@@ -238,8 +241,8 @@ module Lalamover
       end
     end
 
-    def post(path, data)
-      request(:post, path, body: { data: data })
+    def post(path, data, headers: {})
+      request(:post, path, body: { data: data }, headers: headers)
     end
 
     def get(path)
@@ -254,11 +257,12 @@ module Lalamover
       request(:delete, path, body: data ? { data: data } : nil)
     end
 
-    def request(method, path, body: nil)
+    def request(method, path, body: nil, headers: {})
       instrument(method, path) do
         payload = body ? JSON.generate(body) : nil
         response = @connection.run_request(method, path, payload, nil) do |req|
           req.headers["Content-Type"] = "application/json" if payload
+          headers.each { |name, value| req.headers[name] = value }
         end
         handle(response)
       end
